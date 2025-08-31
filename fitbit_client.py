@@ -2,18 +2,22 @@ import fitbit
 import os
 from dotenv import load_dotenv
 
-def get_fitbit_client():
+def get_fitbit_client(user_name):
     """
-    Returns an authorized Fitbit client.
+    Returns an authorized Fitbit client for the specified user.
     """
     load_dotenv()
-    CLIENT_ID = os.getenv("FITBIT_CLIENT_ID")
-    CLIENT_SECRET = os.getenv("FITBIT_CLIENT_SECRET")
-    ACCESS_TOKEN = os.getenv("FITBIT_ACCESS_TOKEN")
-    REFRESH_TOKEN = os.getenv("FITBIT_REFRESH_TOKEN")
+    user_prefix = user_name.upper()
+    CLIENT_ID = os.getenv(f"{user_prefix}_FITBIT_CLIENT_ID")
+    CLIENT_SECRET = os.getenv(f"{user_prefix}_FITBIT_CLIENT_SECRET")
+    ACCESS_TOKEN = os.getenv(f"{user_prefix}_FITBIT_ACCESS_TOKEN")
+    REFRESH_TOKEN = os.getenv(f"{user_prefix}_FITBIT_REFRESH_TOKEN")
 
     if not all([CLIENT_ID, CLIENT_SECRET, ACCESS_TOKEN, REFRESH_TOKEN]):
-        raise ValueError("Fitbit API credentials not found in .env file.")
+        raise ValueError(f"Fitbit API credentials for {user_name} not found in .env file.")
+
+    def refresh_cb(token):
+        update_tokens(token, user_name)
 
     client = fitbit.Fitbit(
         CLIENT_ID,
@@ -21,48 +25,54 @@ def get_fitbit_client():
         oauth2=True,
         access_token=ACCESS_TOKEN,
         refresh_token=REFRESH_TOKEN,
-        refresh_cb=update_tokens,
+        refresh_cb=refresh_cb,
     )
     return client
 
-def update_tokens(token):
+def update_tokens(token, user_name):
     """
     Callback to update the tokens in the .env file.
     """
+    user_prefix = user_name.upper()
     # This is a bit tricky, as we can't easily rewrite the .env file without
     # disturbing other values. For this application, we'll just print them
     # and the user can update the file manually.
     # A more robust solution would use a proper config file management library.
-    print("New tokens received. Please update your .env file:")
-    print(f"FITBIT_ACCESS_TOKEN=\"{token['access_token']}\"")
-    print(f"FITBIT_REFRESH_TOKEN=\"{token['refresh_token']}\"")
+    print(f"New tokens received for {user_name}. Please update your .env file:")
+    print(f"{user_prefix}_FITBIT_ACCESS_TOKEN=\"{token['access_token']}\"")
+    print(f"{user_prefix}_FITBIT_REFRESH_TOKEN=\"{token['refresh_token']}\"")
 
 
-def log_weight(client, date, weight):
+def log_body_measurements(client, date, weight, fat=None):
     """
-    Logs a weight measurement to Fitbit.
+    Logs weight and optionally body fat to Fitbit.
 
     Args:
         client (fitbit.Fitbit): The authorized Fitbit client.
         date (datetime.datetime): The date and time of the measurement.
         weight (float): The weight in kg.
+        fat (float, optional): The body fat percentage. Defaults to None.
     """
     # The Fitbit API expects the date in the format 'YYYY-MM-DD'
     date_str = date.strftime('%Y-%m-%d')
     # The Fitbit API expects the time in the format 'HH:MM:SS'
     time_str = date.strftime('%H:%M:%S')
 
+    data = {'weight': weight, 'time': time_str, 'date': date_str}
+    if fat is not None:
+        data['fat'] = fat
+
     try:
-        # The log_body method is used to log weight.
-        # It returns a dictionary with the response from the API.
-        response = client.log_body(
-            date=date_str,
-            data={'weight': weight, 'time': time_str}
-        )
-        print(f"Successfully logged weight {weight}kg for {date_str} {time_str}")
+        # The log_body method can log both weight and fat.
+        response = client.log_body(data)
+        log_message = f"Successfully logged weight {weight}kg"
+        if fat is not None:
+            log_message += f" and body fat {fat}%"
+        log_message += f" for {date_str} {time_str}"
+        print(log_message)
         return response
     except Exception as e:
-        print(f"Error logging weight for {date_str}: {e}")
+        print(f"Error logging body measurements for {date_str}: {e}")
         return None
 
 

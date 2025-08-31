@@ -1,44 +1,45 @@
 import argparse
 import pandas as pd
-import fitbit
 from dotenv import load_dotenv
-import os
-from fitbit_client import get_fitbit_client, log_weight
-from eufy_data import parse_eufy_csv
+from fitbit_client import get_fitbit_client, log_body_measurements
+from withings_data import parse_withings_csv
 
 def main():
     """
-    Main function to parse arguments and run the Eufy to Fitbit import.
+    Main function to parse arguments and run the Withings to Fitbit import.
     """
     load_dotenv()
 
-    parser = argparse.ArgumentParser(description='Import Eufy weight data into Fitbit.')
-    parser.add_argument('csv_file', type=str, help='Path to the Eufy CSV file.')
+    parser = argparse.ArgumentParser(description='Import Withings weight data into Fitbit.')
+    parser.add_argument('csv_file', type=str, help='Path to the Withings CSV file.')
     args = parser.parse_args()
 
     print(f"Importing data from {args.csv_file}")
 
     try:
-        fitbit_client = get_fitbit_client()
-        print("Successfully authenticated with Fitbit.")
+        user_data = parse_withings_csv(args.csv_file)
+        print(f"Successfully parsed data for {len(user_data)} users.")
     except ValueError as e:
         print(f"Error: {e}")
         return
 
-    try:
-        eufy_data = parse_eufy_csv(args.csv_file)
-        print(f"Successfully parsed {len(eufy_data)} records from the CSV file.")
-    except ValueError as e:
-        print(f"Error: {e}")
-        return
+    for user_name, data in user_data.items():
+        print(f"\nProcessing data for {user_name}...")
+        try:
+            fitbit_client = get_fitbit_client(user_name)
+            print(f"Successfully authenticated with Fitbit for {user_name}.")
+        except ValueError as e:
+            print(f"Error: {e}")
+            continue
 
-    # Iterate through the data and log weights to Fitbit.
-    for index, row in eufy_data.iterrows():
-        date = row['Date']
-        weight = row['Weight(kg)']
-        log_weight(fitbit_client, date, weight)
+        # Iterate through the data and log measurements to Fitbit.
+        for index, row in data.iterrows():
+            date = row['time']
+            weight = row['weight']
+            fat = row['fat'] if 'fat' in row and pd.notna(row['fat']) else None
+            log_body_measurements(fitbit_client, date, weight, fat)
 
-    print("Import complete.")
+    print("\nImport complete.")
 
 
 if __name__ == '__main__':
